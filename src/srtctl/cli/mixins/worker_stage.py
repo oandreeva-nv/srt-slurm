@@ -13,7 +13,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 from srtctl.core.processes import ManagedProcess, NamedProcesses
-from srtctl.core.slurm import start_srun_process
+from srtctl.core.slurm import get_hostname_ip, start_srun_process
 
 if TYPE_CHECKING:
     from srtctl.core.runtime import RuntimeContext
@@ -230,11 +230,18 @@ class WorkerStageMixin:
             "DYN_SYSTEM_PORT": str(leader.sys_port),
         }
 
+        template_vars = {"node": leader.node, "node_ip": get_hostname_ip(leader.node)}
+        class SafeDict(dict):
+              def __missing__(self, key: str) -> str:
+                  return "{" + key + "}"  # Leave unknown placeholders unchanged
+  
         # Add mode-specific environment variables from backend
-        env_to_set.update(self.backend.get_environment_for_mode(mode))
-
+        for key, value in self.backend.get_environment_for_mode(mode).items():
+            env_to_set[key] = value.format_map(SafeDict(template_vars))
+  
         # Add config environment variables
-        env_to_set.update(self.runtime.environment)
+        for key, value in self.runtime.environment.items():
+            env_to_set[key] = value.format_map(SafeDict(template_vars))
 
         # Add profiling environment variables
         if profiling.enabled:
